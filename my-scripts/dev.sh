@@ -4,9 +4,10 @@
 # 端口规划：36900-36909
 #
 # 启动顺序：
-#   1. docker compose 启动 postgres + sandbox supervisor
-#   2. DB migrate（pnpm db:generate + db:migrate）
-#   3. pnpm dev 启动 api + worker + web + sandbox-supervisor（覆盖端口）
+#   1. pnpm install（安装依赖）
+#   2. docker compose 启动 postgres + sandbox supervisor
+#   3. DB migrate（pnpm db:generate + db:migrate）
+#   4. pnpm dev 启动 api + worker + web + sandbox-supervisor（覆盖端口）
 #
 # 端口映射：
 #   36900 — Web (Vite dev server)
@@ -26,7 +27,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$PROJECT_DIR"
 
-#--------- .env 检查（仅检查存在性， secrets 在 dev 模式下用占位符自动兜底） ----------
+#--------- .env 检查 ----------
 if [ ! -f .env ]; then
     cp .env.example .env
     echo "[rakazo-dev] .env 已从 .env.example 复制"
@@ -61,13 +62,18 @@ with open('.env', 'w') as f:
     f.write(content)
 PYEOF
 
+#--------- 安装依赖 ----------
+echo "[rakazo-dev] [1/4] 安装依赖（pnpm install）..."
+# 跳过 corepack 下载提示，直接允许
+COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm install
+
 #--------- 启动 postgres + supervisor ----------
-echo "[rakazo-dev] [1/3] 启动 postgres + supervisor..."
+echo "[rakazo-dev] [2/4] 启动 postgres + supervisor..."
 docker compose --env-file .env -f infra/compose/docker-compose.yml \
     up postgres supervisor -d
 
 #--------- 等待 postgres ----------
-echo "[rakazo-dev] [2/3] 等待 postgres 就绪..."
+echo "[rakazo-dev] [3/4] 等待 postgres 就绪..."
 for i in $(seq 1 30); do
     if docker compose --env-file .env -f infra/compose/docker-compose.yml \
         exec -T postgres pg_isready -U rakazo &>/dev/null; then
@@ -82,7 +88,7 @@ for i in $(seq 1 30); do
 done
 
 #--------- DB migrate ----------
-echo "[rakazo-dev] [3/3] DB migrate..."
+echo "[rakazo-dev] [4/4] DB migrate..."
 pnpm db:generate
 pnpm db:migrate
 
@@ -95,11 +101,6 @@ echo " Web UI:     http://127.0.0.1:$WEB_PORT"
 echo " API:        http://127.0.0.1:$API_PORT"
 echo " Supervisor: http://127.0.0.1:$SUPERVISOR_PORT"
 echo " Postgres:   127.0.0.1:$POSTGRES_HOST_PORT"
-echo ""
-echo " 注意："
-echo "   - OPENROUTER_API_KEY 可不填（Pi runtime 可用自己的账号）"
-echo "   - NODE_ENV=development 时，BETTER_AUTH_SECRET /"
-echo "     ENCRYPTION_KEY 自动使用开发占位符"
 echo ""
 echo " 停止：$SCRIPT_DIR/stop.sh"
 echo "========================================"
