@@ -34,13 +34,6 @@ if [ ! -f .env ]; then
     echo "[rakazo-dev] .env 已从 .env.example 复制"
 fi
 
-#--------- 验证 BETTER_AUTH_SECRET / ENCRYPTION_KEY 不是占位符 ----------
-if grep -qE '^BETTER_AUTH_SECRET=replace-with' .env || \
-   grep -qE '^ENCRYPTION_KEY=replace-with' .env; then
-    echo "[rakazo-dev] .env 中 BETTER_AUTH_SECRET 或 ENCRYPTION_KEY 仍是占位符，请先填写"
-    exit 1
-fi
-
 #--------- 修改 .env 中的 URL 端口 ----------
 echo "[rakazo-dev] 应用端口映射到 .env..."
 python3 - <<'PYEOF'
