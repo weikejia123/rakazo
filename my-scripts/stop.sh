@@ -8,16 +8,10 @@ PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$PROJECT_DIR"
 
 echo "[rakazo-dev] 停止 docker compose..."
-docker compose --env-file .env -f infra/compose/docker-compose.yml down -v 2>/dev/null || true
-
-# 恢复 .env
-if [ -f .env.bak ]; then
-    mv .env .env.portmapped
-    mv .env.bak .env
-    echo "[rakazo-dev] .env 已恢复原始端口配置"
-fi
+docker compose -f infra/compose/docker-compose.yml down -v 2>/dev/null || true
 
 # kill pnpm dev 子进程
 pkill -f "turbo dev" 2>/dev/null || true
 pkill -f "tsx watch" 2>/dev/null || true
+pkill -f "vite" 2>/dev/null || true
 echo "[rakazo-dev] 已停止"
