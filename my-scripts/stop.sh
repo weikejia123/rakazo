@@ -10,7 +10,7 @@ cd "$PROJECT_DIR"
 echo "[rakazo-dev] 停止 docker compose..."
 docker compose --env-file .env -f infra/compose/docker-compose.yml down -v 2>/dev/null || true
 
-# 恢复原始 .env
+# 恢复 .env
 if [ -f .env.bak ]; then
     mv .env .env.portmapped
     mv .env.bak .env

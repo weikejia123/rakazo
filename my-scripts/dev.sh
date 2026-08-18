@@ -5,9 +5,10 @@
 #
 # 启动顺序：
 #   1. pnpm install（安装依赖）
-#   2. docker compose 启动 postgres + sandbox supervisor
-#   3. DB migrate（pnpm db:generate + db:migrate）
-#   4. pnpm dev 启动 api + worker + web + sandbox-supervisor（覆盖端口）
+#   2. 修改 docker-compose.yml 端口映射
+#   3. docker compose 启动 postgres + sandbox supervisor
+#   4. DB migrate
+#   5. pnpm dev（覆盖 API/Web 端口）
 #
 # 端口映射：
 #   36900 — Web (Vite dev server)
@@ -33,10 +34,8 @@ if [ ! -f .env ]; then
     echo "[rakazo-dev] .env 已从 .env.example 复制"
 fi
 
-#--------- 备份 + 修改 .env ----------
+#--------- 修改 .env ----------
 echo "[rakazo-dev] 应用端口映射到 .env..."
-cp .env .env.bak
-
 python3 - <<'PYEOF'
 import re
 
@@ -62,20 +61,32 @@ with open('.env', 'w') as f:
     f.write(content)
 PYEOF
 
+#--------- 修改 docker-compose.yml 端口映射 ----------
+echo "[rakazo-dev] 修改 docker-compose.yml 端口映射..."
+COMPOSE_FILE="infra/compose/docker-compose.yml"
+
+# 直接 sed 替换 compose 文件中的硬编码端口
+# postgres: 5433:5432 → 36903:5432
+# api: 3100:3100 → 36901:3100
+# web: 5173:5173 → 36900:5173
+sed -i '' \
+    -e "s|127\.0\.0\.1:5433:5432|127.0.0.1:$POSTGRES_HOST_PORT:5432|g" \
+    -e "s|:3100:3100|:$API_PORT:3100|g" \
+    -e "s|:5173:5173|:$WEB_PORT:5173|g" \
+    "$COMPOSE_FILE"
+
 #--------- 安装依赖 ----------
-echo "[rakazo-dev] [1/4] 安装依赖（pnpm install）..."
-# 跳过 corepack 下载提示，直接允许
+echo "[rakazo-dev] [1/5] 安装依赖（pnpm install）..."
 COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm install
 
 #--------- 启动 postgres + supervisor ----------
-echo "[rakazo-dev] [2/4] 启动 postgres + supervisor..."
-docker compose --env-file .env -f infra/compose/docker-compose.yml \
-    up postgres supervisor -d
+echo "[rakazo-dev] [2/5] 启动 postgres + supervisor..."
+docker compose -f "$COMPOSE_FILE" up postgres supervisor -d
 
 #--------- 等待 postgres ----------
-echo "[rakazo-dev] [3/4] 等待 postgres 就绪..."
+echo "[rakazo-dev] [3/5] 等待 postgres 就绪..."
 for i in $(seq 1 30); do
-    if docker compose --env-file .env -f infra/compose/docker-compose.yml \
+    if docker compose -f "$COMPOSE_FILE" \
         exec -T postgres pg_isready -U rakazo &>/dev/null; then
         echo "[rakazo-dev] postgres 已就绪"
         break
@@ -88,7 +99,7 @@ for i in $(seq 1 30); do
 done
 
 #--------- DB migrate ----------
-echo "[rakazo-dev] [4/4] DB migrate..."
+echo "[rakazo-dev] [4/5] DB migrate..."
 pnpm db:generate
 pnpm db:migrate
 
@@ -106,7 +117,13 @@ echo " 停止：$SCRIPT_DIR/stop.sh"
 echo "========================================"
 echo ""
 
-# 用环境变量直接覆盖（不依赖 .env 改动）
+# 还原 compose 文件（不影响下次启动）
+sed -i '' \
+    -e "s|127\.0\.0\.1:$POSTGRES_HOST_PORT:5432|127.0.0.1:5433:5432|g" \
+    -e "s|:$API_PORT:3100|:3100:3100|g" \
+    -e "s|:$WEB_PORT:5173|:5173:5173|g" \
+    "$COMPOSE_FILE"
+
 WEB_ORIGIN="http://127.0.0.1:$WEB_PORT" \
     API_URL="http://127.0.0.1:$API_PORT" \
     BETTER_AUTH_URL="http://127.0.0.1:$WEB_PORT" \
