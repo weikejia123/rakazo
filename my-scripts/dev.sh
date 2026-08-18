@@ -26,26 +26,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$PROJECT_DIR"
 
-#--------- .env 检查 ----------
+#--------- .env 检查（仅检查存在性， secrets 在 dev 模式下用占位符自动兜底） ----------
 if [ ! -f .env ]; then
     cp .env.example .env
-    echo ""
-    echo "[rakazo-dev] .env 已从 .env.example 复制，请先填写必填项："
-    echo "  BETTER_AUTH_SECRET   （32+字符随机字符串）"
-    echo "  ENCRYPTION_KEY       （64字符随机字符串）"
-    echo "  OPENROUTER_API_KEY  （API key）"
-    echo ""
-    echo "填写完成后重新运行本脚本"
-    exit 1
-fi
-
-# 简单检查必填项（排除空值和占位符）
-if grep -qE '^BETTER_AUTH_SECRET=replace-with' .env || \
-   grep -qE '^ENCRYPTION_KEY=replace-with' .env || \
-   ! grep -q '^BETTER_AUTH_SECRET=[^ ]' .env || \
-   ! grep -q '^ENCRYPTION_KEY=[^ ]' .env; then
-    echo "[rakazo-dev] .env 中 BETTER_AUTH_SECRET 或 ENCRYPTION_KEY 仍是占位符，请先填写真实值"
-    exit 1
+    echo "[rakazo-dev] .env 已从 .env.example 复制"
 fi
 
 #--------- 备份 + 修改 .env ----------
@@ -78,7 +62,6 @@ with open('.env', 'w') as f:
 PYEOF
 
 #--------- 启动 postgres + supervisor ----------
-# supervisor 服务名是 compose 文件中的实际 service name
 echo "[rakazo-dev] [1/3] 启动 postgres + supervisor..."
 docker compose --env-file .env -f infra/compose/docker-compose.yml \
     up postgres supervisor -d
@@ -103,7 +86,7 @@ echo "[rakazo-dev] [3/3] DB migrate..."
 pnpm db:generate
 pnpm db:migrate
 
-#--------- pnpm dev（覆盖端口）----------
+#--------- pnpm dev ----------
 echo ""
 echo "========================================"
 echo " rakazo 开发环境已启动"
@@ -112,6 +95,11 @@ echo " Web UI:     http://127.0.0.1:$WEB_PORT"
 echo " API:        http://127.0.0.1:$API_PORT"
 echo " Supervisor: http://127.0.0.1:$SUPERVISOR_PORT"
 echo " Postgres:   127.0.0.1:$POSTGRES_HOST_PORT"
+echo ""
+echo " 注意："
+echo "   - OPENROUTER_API_KEY 可不填（Pi runtime 可用自己的账号）"
+echo "   - NODE_ENV=development 时，BETTER_AUTH_SECRET /"
+echo "     ENCRYPTION_KEY 自动使用开发占位符"
 echo ""
 echo " 停止：$SCRIPT_DIR/stop.sh"
 echo "========================================"
